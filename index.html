@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chat</title>
+<style>
+  html,body{background:transparent;margin:0;overflow:hidden;font-family:Tahoma,Arial,sans-serif}
+  #chat{display:flex;flex-direction:column;gap:8px;padding:4px}
+  .msg{
+    background:#c0c0c0;
+    border:2px solid;
+    border-color:#fff #808080 #808080 #fff;
+    position:relative;
+    padding:20px 8px 6px 8px;
+  }
+  .msg::before{
+    content:"TWITCHCHAT.EXE";
+    position:absolute;top:0;left:0;right:0;
+    background:linear-gradient(90deg,#000080,#1084d0);
+    color:#fff;font:bold 11px Tahoma;
+    padding:2px 6px;line-height:14px;
+  }
+  .name{color:#000080;font-weight:800;font-size:16px}
+  .name::after{content:": ";color:#000}
+  .text{color:#000;font-size:16px;line-height:1.3;word-wrap:break-word}
+  .badges img{height:16px;vertical-align:-3px;margin-right:3px}
+  .text img.emote{height:18px;vertical-align:-4px}
+</style>
+</head>
+<body>
+<div id="chat"></div>
+<script>
+const channel = "302play"; // CAMBIA SE SERVE
+const chat = document.getElementById('chat');
+const emoteCache = {};
+
+function parseEmotes(text, emotes) {
+  if (!emotes) return text;
+  let result = '';
+  let last = 0;
+  emotes.split('/').forEach(emote => {
+    const [id, positions] = emote.split(':');
+    positions.split(',').forEach(pos => {
+      const [start, end] = pos.split('-').map(Number);
+      result += text.substring(last, start);
+      result += `<img class="emote" src="https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/1.0" alt="">`;
+      last = end + 1;
+    });
+  });
+  return result + text.substring(last);
+}
+
+const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+ws.onopen = () => {
+  ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
+  ws.send('PASS SCHMOOPIIE');
+  ws.send('NICK justinfan' + Math.floor(Math.random() * 99999));
+  ws.send('JOIN #' + channel);
+};
+ws.onmessage = (e) => {
+  e.data.split('\r\n').forEach(line => {
+    if (line.includes('PING')) return ws.send('PONG :tmi.twitch.tv');
+    if (!line.includes('PRIVMSG')) return;
+    
+    const tags = {};
+    const tagsEnd = line.indexOf(' :');
+    line.substring(0, tagsEnd).split(';').forEach(p => {
+      const [k,v] = p.split('=');
+      if(k) tags[k.replace(/^@/,'')] = v;
+    });
+    
+    const msgMatch = line.match(/PRIVMSG #[^ ]+ :(.+)/);
+    if (!msgMatch) return;
+    
+    const name = tags['display-name'] || 'user';
+    const color = tags['color'] || '#000080';
+    const message = parseEmotes(msgMatch[1], tags['emotes']);
+    
+    let badges = '';
+    if(tags.badges) tags.badges.split(',').forEach(b => {
+      const [n] = b.split('/');
+      if(n==='moderator') badges+='<img src="https://static-cdn.jtvnw.net/badges/v1/3267646d-33f0-4b17-b3df-f923a41db1d0/1">';
+      if(n==='broadcaster') badges+='<img src="https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/1">';
+      if(n==='subscriber') badges+='<img src="https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/1">';
+    });
+    
+    const el = document.createElement('div');
+    el.className = 'msg';
+    el.innerHTML = `<span class="badges">${badges}</span><span class="name" style="color:${color}">${name}</span><span class="text">${message}</span>`;
+    chat.appendChild(el);
+    if(chat.children.length > 25) chat.removeChild(chat.firstChild);
+    window.scrollTo(0,document.body.scrollHeight);
+  });
+};
+ws.onclose = () => setTimeout(() => location.reload(), 2000);
+</script>
+</body>
+</html>
